@@ -6039,7 +6039,7 @@ one in, that lobby no longer exists.
 
 ## Talk about it: linking to After Credits
 
-After Credits (after-credits.2strangersindia.workers.dev) is a separate app: one
+After Credits (aftercreditschat.pages.dev) is a separate app: one
 public chat room per film, for people who watched it alone. The film page now shows
 "Talk about it" once a film is marked watched.
 

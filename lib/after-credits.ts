@@ -1,7 +1,7 @@
 // After Credits is Venn's sister app: one public chat room per film, for
 // people who watched it alone. Venn only links to it, because SPEC §10 keeps
 // comments out of Venn. See docs/DECISIONS.md, "Talk about it".
-const AFTER_CREDITS_ORIGIN = "https://after-credits.2strangersindia.workers.dev";
+const AFTER_CREDITS_ORIGIN = "https://aftercreditschat.pages.dev";
 
 // The link carries TMDB's film number and nothing else. Titles would clash
 // (two films called "Leo" came out in 2023), and anything about the user
