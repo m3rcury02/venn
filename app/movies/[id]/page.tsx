@@ -12,6 +12,7 @@ import { ReportButton } from "@/components/report-button";
 import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { Screen } from "@/components/ui/screen";
+import { afterCreditsUrl } from "@/lib/after-credits";
 import {
   PROVIDER_NAME,
   provider,
@@ -423,6 +424,7 @@ export default async function MovieDetailPage({ params }: MovieDetailPageProps) 
             initialRating={status?.rating ?? null}
             initialHype={status?.hype ?? null}
             initialPercentages={percentages}
+            discussUrl={afterCreditsUrl(externalId)}
           />
         </aside>
       </div>

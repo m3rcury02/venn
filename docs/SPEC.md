@@ -295,7 +295,7 @@ Generated from scoring components, no LLM:
 4. **Group List** — who added what
 5. **Inbox** — pending shares, candidate picker
 6. **Movie Night** — mode (home/theatre) → who's present (checklist or join link) → Top 3 with reasons → pick → logs night, prompts confirmations
-7. **Movie Detail** — poster, overview, runtime, where to watch, global hype/love percentages, vote control (rating if watched, hype if not)
+7. **Movie Detail** — poster, overview, runtime, where to watch, global hype/love percentages, vote control (rating if watched, hype if not), a link to the film's After Credits room once it's watched
 8. **Profile** — public username, public lists, follow button
 9. **Discover** — search users, browse public lists and groups
 10. **Stats** — watch history, hype-vs-reality

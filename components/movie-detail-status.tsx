@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { Hype, Rating } from "@/app/status/actions";
+import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { VoteControl } from "@/components/vote-control";
 import { WatchedToggle } from "@/components/watched-toggle";
@@ -18,12 +19,14 @@ export function MovieDetailStatus({
   initialRating,
   initialHype,
   initialPercentages,
+  discussUrl,
 }: {
   movieId: string;
   initialWatched: boolean;
   initialRating: Rating | null;
   initialHype: Hype | null;
   initialPercentages: MovieVotePercentages;
+  discussUrl: string | null;
 }) {
   const [watched, setWatched] = useState(initialWatched);
   const [rating, setRating] = useState(initialRating);
@@ -103,6 +106,24 @@ export function MovieDetailStatus({
               void refreshPercentages();
             }}
           />
+
+          {/* Only once it's watched: the rooms are full of spoilers. */}
+          {watched && discussUrl ? (
+            <div className="border-t border-hairline pt-4">
+              <a
+                href={discussUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClass("ghost", "w-full")}
+              >
+                Talk about it ↗
+              </a>
+              <p className="t-body mt-2 text-[12px] text-fg-dim">
+                Opens After Credits, a public chat about this film. It
+                doesn&rsquo;t get your Venn name or rating.
+              </p>
+            </div>
+          ) : null}
         </div>
       </Panel>
     </>

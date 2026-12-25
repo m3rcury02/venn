@@ -6034,3 +6034,42 @@ one in, that lobby no longer exists.
 - The "To do by hand" list in the previous entry (Turnstile, the Supabase
   captcha switch, a PostHog alert) should be finished before strangers
   arrive in numbers.
+
+---
+
+## Talk about it: linking to After Credits
+
+After Credits (after-credits.2strangersindia.workers.dev) is a separate app: one
+public chat room per film, for people who watched it alone. The film page now shows
+"Talk about it" once a film is marked watched.
+
+- **A link, not a chat.** SPEC §10 rules out comments and DMs, and that
+  stands. After Credits has no accounts and promises so. Venn knows people's
+  email addresses, so joining the two would tie an email to what someone told
+  strangers.
+- **Nothing about the user is sent.** The URL is `/film/{TMDB number}`, and
+  `rel="noreferrer"` keeps the Venn page address out of the request.
+- **By number, not title.** Two films called "Leo" came out in 2023.
+  `afterCreditsUrl` in `lib/after-credits.ts` reads the number from the
+  provider id (`movie-<n>`), which the page already loads. No new query.
+- **Watched only,** because the rooms are full of spoilers. The link appears
+  and disappears with the watched toggle.
+- **Films only.** After Credits doesn't cover shows, so `tv-<n>` gives no link.
+- No migration, no environment variable, no new dependency.
+
+Left out on purpose: saving a rating from After Credits into Venn. It needs
+the person to opt in, and it needs sign-in to return to the page they came
+from. Today `lib/supabase/proxy.ts` sends a signed-out visitor to `/login`,
+and both auth routes then send them to `/`.
+
+### Verification
+
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`, `smoke:ingest`,
+  `smoke:imports`: clean.
+- `MovieDetailStatus` rendered in Chromium at 390px on a throwaway page: the
+  link shows for a watched film, and not for an unwatched film, a watched
+  show, or a film with no TMDB number.
+- On the live After Credits site, `/film/1318314` opens the *Irandu Vaanam*
+  room and `/film/27205` opens *Inception*.
+- **Not verified here:** the whole film page signed in, and the link appearing
+  when the watched toggle is tapped, which need a local Supabase stack.
