@@ -6044,9 +6044,9 @@ public chat room per film, for people who watched it alone. The film page now sh
 "Talk about it" once a film is marked watched.
 
 - **A link, not a chat.** SPEC §10 rules out comments and DMs, and that
-  stands. After Credits has no accounts and promises so. Venn knows people's
-  email addresses, so joining the two would tie an email to what someone told
-  strangers.
+  stands. After Credits works without an account, and its optional sign-in
+  asks Google for an ID only. Venn knows people's email addresses, so joining
+  the two would tie an email to what someone told strangers.
 - **Nothing about the user is sent.** The URL is `/film/{TMDB number}`, and
   `rel="noreferrer"` keeps the Venn page address out of the request.
 - **By number, not title.** Two films called "Leo" came out in 2023.
