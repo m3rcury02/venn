@@ -8,7 +8,7 @@
 // Everything but POST takes the token as `Authorization: Bearer`. Like
 // /api/ingest there's no session, so the token is the identity, and what it
 // can do is limited to these four things. The reasoning is in
-// supabase/migrations/20261226043000_after_credits_connection.sql.
+// supabase/migrations/20261226062357_after_credits_connection.sql.
 
 import { createHash, randomBytes } from "node:crypto";
 import { after, NextResponse } from "next/server";

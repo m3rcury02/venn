@@ -5757,7 +5757,7 @@ Checked afterwards:
 
 ## Launch pass: liquid glass, a front door, and leaving a lobby
 
-Migration: `supabase/migrations/20261027120000_leave_movie_night.sql`.
+Migration: `supabase/migrations/20261226062301_leave_movie_night.sql`.
 Requested as "release it and market it to the public: make it look stable,
 use liquid glass and animations, finish the whole app". Before building
 anything, an audit of what a stranger arriving from a shared link would
@@ -6015,11 +6015,11 @@ one in, that lobby no longer exists.
 
 ### How this reaches production
 
-1. Apply `20261027120000_leave_movie_night.sql` to `vfkkpflenfpfrrygxmto`,
-   then rename the file to the version `apply_migration` stamps, as every
-   earlier migration was. Until it's applied, the "Leave" button answers
-   with an error and the migration-drift check on `main` fails; nothing
-   else depends on it.
+1. Done on 2026-12-26: `leave_movie_night` is applied to
+   `vfkkpflenfpfrrygxmto`, and the file renamed from `20261027120000` to the
+   `20261226062301` that `apply_migration` stamped. The code went live before
+   it did, so until that day the "Leave" button answered with an error and the
+   migration-drift check on `main` failed.
 2. Deploy. Optionally set `NEXT_PUBLIC_SITE_URL` once there is a custom
    domain; until then share cards point at `venn-roan.vercel.app`.
 
@@ -6115,7 +6115,6 @@ Credits reads and writes it here.
   them back. Onboarding reads it directly, because a redirect chained off a
   server action's redirect leaves the wrong address in the address bar. An
   emailed link opened in a different browser has no cookie and lands on `/`.
-
 - **Settings shows the answer, not a refreshed page.** A plain form whose action
   revalidated `/settings` ended the connection every time, but 4 times in 21
   the page kept saying "Connected". `AfterCreditsPanel` goes by what the action
@@ -6126,7 +6125,10 @@ where a rating is the way into a room.
 
 `AFTER_CREDITS_ORIGIN` is a new optional variable, only for running both apps
 locally. Production needs no new variable, but the migration has to be applied
-before this is deployed, because Settings reads the new table.
+before this is deployed, because Settings reads the new table. It was applied
+to `vfkkpflenfpfrrygxmto` on 2026-12-26 and the file renamed to the stamped
+`20261226062357`. Each function's source was compared with production's by
+hash, and they match.
 
 ### Verification
 

@@ -2986,7 +2986,7 @@ select throws_ok(
 
 reset role;
 
--- ------------------------------ leaving a lobby (20261027120000_leave_movie_night.sql)
+-- ------------------------------ leaving a lobby (20261226062301_leave_movie_night.sql)
 -- Joining a lobby is consent in a public group; leaving has to withdraw it.
 -- Reuses the public group above: C owns it, A is a member, D is not.
 
@@ -3105,7 +3105,7 @@ select throws_ok(
 reset role;
 
 -- ---------------------------------------------------------------------------
--- After Credits connection (20261226043000): the handshake, what a token can
+-- After Credits connection (20261226062357): the handshake, what a token can
 -- do, and what it can't. P and Q are strangers.
 
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values

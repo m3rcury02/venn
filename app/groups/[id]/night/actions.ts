@@ -160,7 +160,7 @@ export async function joinRemoteNight(nightId: string): Promise<{ ok: boolean; e
   return { ok: true };
 }
 
-// The way back out of a lobby (20261027120000_leave_movie_night.sql). In a
+// The way back out of a lobby (20261226062301_leave_movie_night.sql). In a
 // group that has ever been public, being in the lobby is what lets the
 // picker use your taste, so leaving is how that consent is withdrawn.
 export async function leaveRemoteNight(nightId: string): Promise<{ ok: boolean; error?: string }> {
