@@ -6,6 +6,7 @@ import type {
   ImportSource,
   NormalizedImportRow,
 } from "@/lib/imports/types";
+import { STALLED_MESSAGE, stalledBefore } from "@/lib/imports/stalled";
 import { provider, type MediaType } from "@/lib/providers";
 import { RateLimitedError, withinRateLimit } from "@/lib/rate-limit";
 import { getClaims } from "@/lib/supabase/claims";
@@ -41,6 +42,15 @@ export async function createImport(
   }
 
   const supabase = await createClient();
+  // Only one import may be under way, so an upload whose tab was closed would
+  // otherwise block every later one.
+  await supabase
+    .from("imports")
+    .update({ status: "failed", error: STALLED_MESSAGE, updated_at: new Date().toISOString() })
+    .eq("user_id", id)
+    .eq("status", "uploading")
+    .lt("created_at", stalledBefore());
+
   const { data, error } = await supabase
     .from("imports")
     .insert({ user_id: id, source, total })

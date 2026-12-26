@@ -14,6 +14,7 @@ import { PROVIDER_NAME, provider } from "../providers";
 import type { MovieSummary } from "../providers/types";
 import { cacheMovie } from "./cache";
 import { theatreCandidates } from "./theatre";
+import { allRows } from "../supabase/all-rows";
 import { createServiceClient } from "../supabase/service";
 
 /** Cards per feed page. */
@@ -72,13 +73,16 @@ export async function exploreFeed(
 
   // ---------------------------------------------------------- status & list
 
-  const { data: userStatuses, error: statusError } = await db
-    .from("user_movie_status")
-    .select("movie_id, watched, rating, hype, scrolled_past_at")
-    .eq("user_id", userId);
-  if (statusError) throw statusError;
-
-  const statusRows = (userStatuses as StatusRow[] | null) ?? [];
+  // Every row, not the first 1,000: this is what keeps films they've already
+  // seen or scrolled past out of the feed, and scrolling adds rows by itself.
+  const statusRows = await allRows<StatusRow>((from, to) =>
+    db
+      .from("user_movie_status")
+      .select("movie_id, watched, rating, hype, scrolled_past_at")
+      .eq("user_id", userId)
+      .order("movie_id")
+      .range(from, to),
+  );
 
   // Hard exclusions: movies the user explicitly watched, rated, or hyped (hyped, superhyped, or explicit dont_care vote)
   const hardExcludedIds = new Set(
@@ -221,9 +225,7 @@ export async function exploreFeed(
     }
   });
 
-  const statusByMovieId = new Map(
-    ((userStatuses as StatusRow[] | null) ?? []).map((s) => [s.movie_id, s]),
-  );
+  const statusByMovieId = new Map(statusRows.map((s) => [s.movie_id, s]));
 
 
   return pageIds.flatMap((movieId) => {

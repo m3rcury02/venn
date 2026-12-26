@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
+import { allRows } from "@/lib/supabase/all-rows";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
+
+type ListItem = { list_id: string } & Record<string, unknown>;
+
+const failed = () =>
+  NextResponse.json({ error: "Couldn't build your export. Try again." }, { status: 503 });
 
 export async function GET() {
   const supabase = await createClient();
@@ -18,21 +24,11 @@ export async function GET() {
   // users' list contents. Every query below filters to userId even where RLS
   // would already return only the caller's own rows, so this stays correct if
   // a future phase widens a policy again.
-  const [
-    { data: profile },
-    { data: lists },
-    { data: votes },
-    { data: following },
-    { data: followers },
-    { data: blocks },
-    { data: groupMembers },
-    { data: inbox },
-    { data: imports },
-    { data: movieNights },
-    { data: notificationPrefs },
-    { data: hypeHistory },
-    { data: afterCredits },
-  ] = await Promise.all([
+  //
+  // The tables that grow with use go through allRows, because one answer from
+  // PostgREST stops at 1,000 rows without saying so. List items are read on
+  // their own for the same reason: the cap applies to embedded rows too.
+  const results = await Promise.all([
     supabase
       .from("profiles")
       .select("id, username, display_name, avatar_url, default_list_visibility, region, created_at, onboarded_at, age_confirmed_at")
@@ -40,13 +36,32 @@ export async function GET() {
       .maybeSingle(),
     supabase
       .from("lists")
-      .select("id, name, visibility, is_default, created_at, list_items(movie_id, note, added_at, movies(title, year, media_type))")
+      .select("id, name, visibility, is_default, created_at")
       .eq("owner_user_id", userId),
-    supabase
-      .from("user_movie_status")
-      .select("movie_id, watched, watched_at, rating, hype, updated_at"),
-    supabase.from("follows").select("followee_id, created_at").eq("follower_id", userId),
-    supabase.from("follows").select("follower_id, created_at").eq("followee_id", userId),
+    allRows((from, to) =>
+      supabase
+        .from("user_movie_status")
+        .select("movie_id, watched, watched_at, rating, hype, updated_at")
+        .eq("user_id", userId)
+        .order("movie_id")
+        .range(from, to),
+    ),
+    allRows((from, to) =>
+      supabase
+        .from("follows")
+        .select("followee_id, created_at")
+        .eq("follower_id", userId)
+        .order("followee_id")
+        .range(from, to),
+    ),
+    allRows((from, to) =>
+      supabase
+        .from("follows")
+        .select("follower_id, created_at")
+        .eq("followee_id", userId)
+        .order("follower_id")
+        .range(from, to),
+    ),
     supabase.from("blocks").select("blocked_id, created_at"),
     // group_members_select_peers reads every member's row for a shared group
     // (needed to render group rosters elsewhere), not just the caller's own
@@ -55,40 +70,85 @@ export async function GET() {
       .from("group_members")
       .select("group_id, role, joined_at, groups(id, name)")
       .eq("user_id", userId),
-    supabase
-      .from("ingest_inbox")
-      .select("id, raw_text, source, status, resolved_movie_id, created_at"),
+    allRows((from, to) =>
+      supabase
+        .from("ingest_inbox")
+        .select("id, raw_text, source, status, resolved_movie_id, created_at")
+        .order("id")
+        .range(from, to),
+    ),
     supabase.from("imports").select("id, source, total, matched, status, created_at"),
     supabase
       .from("movie_night_attendees")
       .select("movie_night_id, movie_nights(id, group_id, mode, held_at, picked_movie_id)")
       .eq("user_id", userId),
     supabase.from("notification_prefs").select("category, push, email"),
-    supabase
-      .from("hype_history")
-      .select("movie_id, hype, recorded_at, resolved_rating")
-      .eq("user_id", userId),
+    allRows((from, to) =>
+      supabase
+        .from("hype_history")
+        .select("movie_id, hype, recorded_at, resolved_rating")
+        .eq("user_id", userId)
+        .order("id")
+        .range(from, to),
+    ),
     supabase
       .from("after_credits_links")
       .select("created_at, last_used_at")
       .is("code_expires_at", null),
-  ]);
+  ]).catch((error: unknown) => {
+    console.error("[venn] export failed", error);
+    return null;
+  });
+  // An export with something missing looks just like a complete one, so any
+  // failed read fails the whole thing.
+  if (!results || results.some((result) => "error" in result && result.error)) return failed();
+  const [
+    { data: profile },
+    { data: lists },
+    votes,
+    following,
+    followers,
+    { data: blocks },
+    { data: groupMembers },
+    inbox,
+    { data: imports },
+    { data: movieNights },
+    { data: notificationPrefs },
+    hypeHistory,
+    { data: afterCredits },
+  ] = results;
+
+  const listIds = (lists ?? []).map((list) => list.id);
+  const items = await allRows<ListItem>((from, to) =>
+    supabase
+      .from("list_items")
+      .select("list_id, movie_id, note, added_at, movies(title, year, media_type)")
+      .in("list_id", listIds)
+      .order("list_id")
+      .order("movie_id")
+      .range(from, to),
+  ).catch(() => null);
+  if (!items) return failed();
+  const itemsByList = Map.groupBy(items, (item) => item.list_id);
 
   const payload = {
     exported_at: new Date().toISOString(),
     format_version: 1,
     profile,
-    lists: lists ?? [],
-    votes: votes ?? [],
-    following: following ?? [],
-    followers: followers ?? [],
+    lists: (lists ?? []).map((list) => ({
+      ...list,
+      list_items: (itemsByList.get(list.id) ?? []).map((item) => ({ ...item, list_id: undefined })),
+    })),
+    votes,
+    following,
+    followers,
     blocks: blocks ?? [],
     groups: groupMembers ?? [],
-    inbox: inbox ?? [],
+    inbox,
     imports: imports ?? [],
     movie_nights: movieNights ?? [],
     notification_prefs: notificationPrefs ?? [],
-    hype_history: hypeHistory ?? [],
+    hype_history: hypeHistory,
     after_credits_connections: afterCredits ?? [],
   };
 

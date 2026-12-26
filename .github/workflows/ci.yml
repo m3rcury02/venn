@@ -82,6 +82,11 @@ jobs:
 
       - run: supabase test db
 
+      # Reads every function without running it, so a mistake in a line no test
+      # reaches still fails here. Two import functions were broken that way for
+      # five months.
+      - run: supabase db lint --level warning --fail-on warning
+
       # smoke:refresh reads .env.local and refuses any non-local URL. TMDB is
       # stubbed inside the script, so no key is needed.
       - name: Write .env.local for the local stack

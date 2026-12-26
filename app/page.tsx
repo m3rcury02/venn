@@ -14,6 +14,7 @@ import { VoteControl } from "@/components/vote-control";
 import { WatchConfirmations, type PendingConfirmation } from "@/components/watch-confirmations";
 import { WatchedToggle } from "@/components/watched-toggle";
 import { provider, type MediaType } from "@/lib/providers";
+import { allRows } from "@/lib/supabase/all-rows";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
 
@@ -80,17 +81,19 @@ export default async function Home({ searchParams }: HomeProps) {
         .eq("status", "pending"),
     ]);
 
-  const { data: rawItems } = list
-    ? await supabase
-        .from("list_items")
-        .select(
-          "movie_id, added_at, movies(title, year, poster_path, media_type, user_movie_status(watched, rating, hype))",
-        )
-        .eq("list_id", list.id)
-        .order("added_at", { ascending: false })
-    : { data: null };
-
-  const items = rawItems as unknown as ListItemRow[] | null;
+  const items = list
+    ? await allRows<ListItemRow>((from, to) =>
+        supabase
+          .from("list_items")
+          .select(
+            "movie_id, added_at, movies(title, year, poster_path, media_type, user_movie_status(watched, rating, hype))",
+          )
+          .eq("list_id", list.id)
+          .order("added_at", { ascending: false })
+          .order("movie_id")
+          .range(from, to),
+      )
+    : null;
   const count = items?.length ?? 0;
 
   const filter = parseFilter((await searchParams).filter);

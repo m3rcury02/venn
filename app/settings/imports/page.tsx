@@ -9,8 +9,10 @@ import {
   type ReviewImportRow,
 } from "@/components/import-review-row";
 import { ImportUpload } from "@/components/import-upload";
+import { LocalTime } from "@/components/local-time";
 import { Panel } from "@/components/ui/panel";
 import { Screen } from "@/components/ui/screen";
+import { isStalled, STALLED_MESSAGE } from "@/lib/imports/stalled";
 import { provider } from "@/lib/providers";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
@@ -58,10 +60,15 @@ export default async function ImportsPage() {
       )
       .eq("status", "unmatched")
       .eq("imports.status", "needs_review")
-      .order("created_at"),
+      .order("created_at")
+      .order("row_number"),
   ]);
 
-  const jobs = (jobData ?? []) as ImportJob[];
+  // createImport marks these failed for good. Until then, say so and don't let
+  // one hold up the next.
+  const jobs = ((jobData ?? []) as ImportJob[]).map((job) =>
+    isStalled(job) ? { ...job, status: "failed" as const, error: STALLED_MESSAGE } : job,
+  );
   const rows = ((rowData ?? []) as unknown as {
     id: string;
     title: string;
@@ -83,15 +90,20 @@ export default async function ImportsPage() {
   })) satisfies ImportRowRecord[];
 
   const candidateIds = [...new Set(rows.flatMap((row) => row.candidate_movie_ids))];
-  const { data: movies } =
-    candidateIds.length > 0
-      ? await supabase
-          .from("movies")
-          .select("id, title, year, poster_path, media_type")
-          .in("id", candidateIds)
-      : { data: [] };
+  // The ids go in the address, and somewhere past 200 of them it's too long to
+  // be accepted. A big import can leave that many suggestions.
+  const batches = Array.from({ length: Math.ceil(candidateIds.length / 100) }, (_, i) =>
+    candidateIds.slice(i * 100, (i + 1) * 100),
+  );
+  const movies = (
+    await Promise.all(
+      batches.map((ids) =>
+        supabase.from("movies").select("id, title, year, poster_path, media_type").in("id", ids),
+      ),
+    )
+  ).flatMap(({ data }) => data ?? []);
   const candidateById = new Map(
-    (movies ?? []).map((movie) => [
+    movies.map((movie) => [
       movie.id,
       {
         movieId: movie.id,
@@ -122,8 +134,7 @@ export default async function ImportsPage() {
       />
 
       <div>
-        <p className="t-label text-marquee">Phase 8</p>
-        <h1 className="t-display mt-2 text-[clamp(48px,13vw,96px)] text-fg">
+        <h1 className="t-display text-[clamp(48px,13vw,96px)] leading-[0.95] text-fg">
           Bring your history
         </h1>
         <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-fg-dim">
@@ -148,7 +159,7 @@ export default async function ImportsPage() {
                     <div>
                       <p className="font-semibold uppercase text-fg">{job.source}</p>
                       <p className="mt-1 text-[13px] text-fg-faint">
-                        {new Date(job.created_at).toLocaleString()}
+                        <LocalTime iso={job.created_at} />
                       </p>
                     </div>
                     <span className="t-label text-marquee">

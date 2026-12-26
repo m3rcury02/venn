@@ -10,6 +10,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { Screen } from "@/components/ui/screen";
 import { provider } from "@/lib/providers";
+import { allRows } from "@/lib/supabase/all-rows";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
 
@@ -84,18 +85,21 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
 
   const listIds = (lists ?? []).map((l) => l.id);
 
-  const { data: rawItems } =
+  const items =
     listIds.length > 0
-      ? await supabase
-          .from("list_items")
-          .select(
-            "list_id, movie_id, added_at, movies(id, title, year, poster_path, media_type)",
-          )
-          .in("list_id", listIds)
-          .order("added_at", { ascending: false })
-      : { data: [] };
-
-  const items = (rawItems ?? []) as unknown as ItemWithMovie[];
+      ? await allRows<ItemWithMovie>((from, to) =>
+          supabase
+            .from("list_items")
+            .select(
+              "list_id, movie_id, added_at, movies(id, title, year, poster_path, media_type)",
+            )
+            .in("list_id", listIds)
+            .order("added_at", { ascending: false })
+            .order("list_id")
+            .order("movie_id")
+            .range(from, to),
+        )
+      : [];
   const displayName = profile.display_name || profile.username || "User";
   const initial = displayName[0]?.toUpperCase() ?? "U";
 
@@ -162,7 +166,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
         </div>
       </header>
 
-      <main className="flex flex-col gap-8">
+      <div className="flex flex-col gap-8">
         <h2 className="t-label text-fg-faint">List</h2>
 
         {items.length === 0 ? (
@@ -188,7 +192,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
             })}
           </div>
         )}
-      </main>
+      </div>
     </Screen>
   );
 }

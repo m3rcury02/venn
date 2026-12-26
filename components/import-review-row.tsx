@@ -43,6 +43,9 @@ export function ImportReviewRow({
   const [query, setQuery] = useState(row.title);
   const [message, setMessage] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  // The page behind this doesn't always refresh after an action, so a finished
+  // row takes itself away.
+  const [done, setDone] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function applyCached(movieId: string) {
@@ -50,7 +53,8 @@ export function ImportReviewRow({
     setPendingId(movieId);
     startTransition(async () => {
       const result = await applyCachedImportCandidate(row.id, movieId);
-      if (!result.ok) setMessage(result.error);
+      if (result.ok) setDone(true);
+      else setMessage(result.error);
       setPendingId(null);
     });
   }
@@ -60,7 +64,8 @@ export function ImportReviewRow({
     setPendingId(externalId);
     startTransition(async () => {
       const result = await resolveImportRow(row.id, externalId);
-      if (!result.ok) setMessage(result.error);
+      if (result.ok) setDone(true);
+      else setMessage(result.error);
       setPendingId(null);
     });
   }
@@ -84,10 +89,13 @@ export function ImportReviewRow({
     setPendingId("dismiss");
     startTransition(async () => {
       const result = await dismissImportRow(row.id);
-      if (!result.ok) setMessage(result.error);
+      if (result.ok) setDone(true);
+      else setMessage(result.error);
       setPendingId(null);
     });
   }
+
+  if (done) return null;
 
   const shown = results.length > 0 ? results : candidates;
 

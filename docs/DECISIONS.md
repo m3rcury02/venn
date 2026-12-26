@@ -1953,6 +1953,8 @@ silently redirected to a blank login page since Phase 0. The new OAuth
 callback inherits the same behavior for consistency. Out of scope here since
 it predates this change; worth a follow-up.
 
+_Closed 2026-12-26: see "Fixing imports, long lists and stale pages"._
+
 **External configuration (not in this repo, done by the user):** Google
 Cloud OAuth consent screen + Web application client ID, with **two**
 authorized redirect URIs — the hosted project's
@@ -6144,3 +6146,61 @@ hash, and they match.
   side, reconnecting, and an answer the browser never asked for.
 - TMDB was stubbed for that run. **Not verified here:** returning from Google
   sign-in, which ends at `/` the same way the emailed link does.
+
+## Fixing imports, long lists and stale pages
+
+Found while testing the After Credits connection end to end. Nobody had
+imported a library in production yet, so there was no data to repair.
+
+**Imports**
+
+- **Settling a leftover title always failed.** `apply_import_match` and
+  `dismiss_import_row` assigned a text `case` to an enum column, which only
+  fails when it runs. `20261226070000_fix_import_review.sql` casts it, and CI
+  now runs `supabase db lint`, which reports exactly this.
+- **An imported title without a rating no longer erases the one given here.**
+  "Watched, not rated" elsewhere says nothing about what someone answered in
+  Venn, so a missing rating leaves theirs alone. An imported rating still
+  replaces it, as before.
+- **Settling the last two titles at once** could leave the import in review for
+  good, because each saw the other as open. The import row is now locked too.
+- **A closed tab blocked every later import.** An upload with no progress for
+  two minutes counts as interrupted (`lib/imports/stalled.ts`): the page says
+  so, and starting a new one closes it.
+- **A file picked before the page was ready was ignored,** with its name showing
+  and the button disabled. `ImportUpload` reads the input once it mounts.
+- Suggestions are fetched 100 ids at a time, because PostgREST refuses the
+  address at around 300.
+
+**Lists stopped at 1,000 films.** PostgREST returns at most 1,000 rows and says
+nothing about the rest, which cut off My List, stats, profiles, Explore's
+"already answered" set and the data export. They now read through `allRows`
+(`lib/supabase/all-rows.ts`). The export answers 503 when any read fails: an
+incomplete copy that looks complete is worse than none.
+
+**A used or expired sign-in link, or a cancelled Google sign-in, explains
+itself** on `/login`.
+
+**Next.js 16.2.12 → 16.5.3, for pages that didn't update.** Now and then a
+server action finished, its response arrived, and the page kept showing the old
+data until a reload. It is a race in Next's router (vercel/next.js#96109 and
+#99028 report it on 16.2.12). The same form, pressed on both versions side by
+side under the same load: 13 of 205 missed on 16.2.12, 0 of 210 on 16.5.3. The
+upgrade was chosen over working around it screen by screen, because every
+action in the app goes through the same code. #99028 also reports the symptom on
+16.3 and an early 16.4 build, on pages that call `router.refresh()`; it did not
+show here in 27 imports, which do.
+
+`leading-[0.95]` is on the imports title only. `.t-display` stays at its
+intentional 0.82, which Explore's card height is worked out from.
+
+### Verification
+
+- `supabase/tests/rls.test.sql`: 343 pass, 16 of them new.
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`, `smoke:ingest`, `smoke:imports`
+  and `supabase db lint`: clean.
+- Driven in Chromium against the local stack, with TMDB stubbed: import, review,
+  search, dismiss, an interrupted upload, a library of 1,250 films, 120
+  leftovers, both sign-in messages, and the whole After Credits connection.
+- Response headers compared between the two Next.js versions on eight
+  addresses: the security headers are the same.
