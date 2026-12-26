@@ -20,6 +20,6 @@ export async function GET(request: NextRequest) {
   }
 
   redirectTo.pathname = "/login";
-  redirectTo.searchParams.set("error", "link_invalid");
+  redirectTo.searchParams.set("error", "google_failed");
   return NextResponse.redirect(redirectTo);
 }

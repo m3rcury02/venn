@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   appendImportRows,
@@ -67,6 +67,15 @@ function UploadCard({
   onStart: () => void;
   pending: boolean;
 }) {
+  // On a slow connection the page shows before it's ready, and a file picked in
+  // that gap reports to nobody: its name shows while the button stays disabled.
+  const input = useRef<HTMLInputElement>(null);
+  const report = useRef(onFiles);
+  useEffect(() => {
+    const picked = Array.from(input.current?.files ?? []);
+    if (picked.length > 0) report.current(picked);
+  }, []);
+
   return (
     <Panel className="flex flex-col justify-between gap-4">
       <div className="flex flex-col gap-3">
@@ -86,6 +95,7 @@ function UploadCard({
       </div>
       <div className="flex flex-col gap-3 mt-auto">
         <input
+          ref={input}
           type="file"
           accept={accept}
           multiple={multiple}

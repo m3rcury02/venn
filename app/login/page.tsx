@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { Suspense, useActionState, useEffect, useState } from "react";
 import { motion, useReducedMotion, type Variants } from "motion/react";
 import { createClient } from "@/lib/supabase/client";
+import { LoginProblem } from "@/components/login-problem";
 import { buttonClass } from "@/components/ui/button";
 import { errorClass, inputClass } from "@/components/ui/input";
 import { Turnstile } from "@/components/turnstile";
@@ -175,6 +176,12 @@ export default function LoginPage() {
           <motion.p variants={cascadeItem} className="t-body mt-5 text-[15px] text-fg-dim">
             Sign in to see where your list overlaps with theirs.
           </motion.p>
+
+          {/* Suspense because useSearchParams would otherwise stop this page
+              being prerendered. */}
+          <Suspense>
+            <LoginProblem />
+          </Suspense>
 
           <motion.button
             variants={cascadeItem}

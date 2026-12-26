@@ -19,7 +19,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(327);
+select plan(343);
 
 -- ------------------------------------------------------------- fixtures
 -- Run as postgres (bypasses RLS). Inserting into auth.users fires
@@ -1410,6 +1410,133 @@ select results_eq(
     where id = 'a8000000-0000-0000-0000-000000000001'$$,
   $$values (2, 2, 0)$$,
   'the completed import records exact progress'
+);
+
+-- Reviewing what didn't match. Until 20261226070157_fix_import_review.sql
+-- both ways of settling a title failed on their last statement.
+
+select lives_ok(
+  $$insert into imports (id, user_id, source, total)
+    values ('a8000000-0000-0000-0000-000000000002',
+            'dddddddd-dddd-dddd-dddd-dddddddddddd', 'letterboxd', 3)$$,
+  'control: D can start a second import once the first is done'
+);
+
+select lives_ok(
+  $$insert into import_rows (id, import_id, row_number, title, year, watched, rating) values
+      ('a8200000-0000-0000-0000-000000000001', 'a8000000-0000-0000-0000-000000000002',
+       1, 'Watched, never rated there', 2020, true, null),
+      ('a8200000-0000-0000-0000-000000000002', 'a8000000-0000-0000-0000-000000000002',
+       2, 'Needs a match', 2021, true, 'hate'),
+      ('a8200000-0000-0000-0000-000000000003', 'a8000000-0000-0000-0000-000000000002',
+       3, 'Not worth matching', 2022, true, null)$$,
+  'control: D can enqueue the rows'
+);
+
+update imports set status = 'processing' where id = 'a8000000-0000-0000-0000-000000000002';
+
+select lives_ok(
+  $$select public.apply_import_match(
+      'a8200000-0000-0000-0000-000000000001', '55555555-5555-5555-5555-555555555555')$$,
+  'a watched title with no rating is applied'
+);
+
+select is(
+  (select rating::text from user_movie_status
+   where user_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
+     and movie_id = '55555555-5555-5555-5555-555555555555'),
+  'love',
+  'and does not erase the rating D already gave it'
+);
+
+update import_rows set status = 'unmatched'
+where id in ('a8200000-0000-0000-0000-000000000002', 'a8200000-0000-0000-0000-000000000003');
+
+select is(
+  (select public.finish_import('a8000000-0000-0000-0000-000000000002')::text),
+  'needs_review',
+  'an import with leftovers waits for review'
+);
+
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select throws_ok(
+  $$select public.dismiss_import_row('a8200000-0000-0000-0000-000000000003')$$,
+  '42501', 'import row not found',
+  'A cannot dismiss a title from D''s import'
+);
+
+select throws_ok(
+  $$select public.apply_import_match(
+      'a8200000-0000-0000-0000-000000000002', '33333333-3333-3333-3333-333333333333')$$,
+  '42501', 'import row not found',
+  'A cannot match one either'
+);
+
+set local request.jwt.claims = '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated"}';
+
+select lives_ok(
+  $$select public.apply_import_match(
+      'a8200000-0000-0000-0000-000000000002', '33333333-3333-3333-3333-333333333333')$$,
+  'D can choose the match for a leftover title'
+);
+
+select is(
+  (select rating::text from user_movie_status
+   where user_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
+     and movie_id = '33333333-3333-3333-3333-333333333333'),
+  'hate',
+  'and a rating that was imported still wins'
+);
+
+select results_eq(
+  $$select status::text, processed, matched, jsonb_array_length(unmatched_rows)
+    from imports where id = 'a8000000-0000-0000-0000-000000000002'$$,
+  $$values ('needs_review'::text, 3, 2, 1)$$,
+  'the import stays in review while a title is left'
+);
+
+select lives_ok(
+  $$select public.apply_import_match(
+      'a8200000-0000-0000-0000-000000000002', '33333333-3333-3333-3333-333333333333')$$,
+  'choosing a match twice is harmless'
+);
+
+select lives_ok(
+  $$select public.dismiss_import_row('a8200000-0000-0000-0000-000000000003')$$,
+  'D can dismiss the other one'
+);
+
+select results_eq(
+  $$select status::text, processed, matched, jsonb_array_length(unmatched_rows)
+    from imports where id = 'a8000000-0000-0000-0000-000000000002'$$,
+  $$values ('completed'::text, 3, 2, 0)$$,
+  'settling the last title completes the import'
+);
+
+select throws_ok(
+  $$select public.dismiss_import_row('a8200000-0000-0000-0000-000000000003')$$,
+  '42501', 'import row not found',
+  'a settled title cannot be dismissed again'
+);
+
+select throws_ok(
+  $$select public.apply_import_match(
+      'a8200000-0000-0000-0000-000000000003', '33333333-3333-3333-3333-333333333333')$$,
+  '22023', 'import row dismissed',
+  'or matched after being dismissed'
+);
+
+-- Closing the tab halfway through an upload used to block every later import.
+insert into imports (id, user_id, source, total, created_at)
+values ('a8000000-0000-0000-0000-000000000003', 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+        'imdb', 5, now() - interval '10 minutes');
+
+select lives_ok(
+  $$update imports set status = 'failed', error = 'interrupted'
+    where user_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd' and status = 'uploading'
+      and created_at < now() - interval '2 minutes'$$,
+  'D can give up on an interrupted upload, as createImport does'
 );
 
 -- ------------------------------------------------ theatre mode (phase 9)

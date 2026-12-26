@@ -8,6 +8,7 @@ import { Panel } from "@/components/ui/panel";
 import { Screen } from "@/components/ui/screen";
 import { VennMark } from "@/components/venn-mark";
 import { provider, type MediaType } from "@/lib/providers";
+import { allRows } from "@/lib/supabase/all-rows";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
 
@@ -44,15 +45,23 @@ export default async function StatsPage() {
   const userId = claims?.claims?.sub;
   if (typeof userId !== "string") redirect("/login");
 
-  const [{ data: rawHistory }, { data: rawStatuses }, { data: rawRecent }] = await Promise.all([
-    supabase
-      .from("hype_history")
-      .select("movie_id, hype, resolved_rating")
-      .eq("user_id", userId),
-    supabase
-      .from("user_movie_status")
-      .select("movie_id, watched, rating")
-      .eq("user_id", userId),
+  const [history, statuses, { data: rawRecent }] = await Promise.all([
+    allRows<HypeHistoryRow>((from, to) =>
+      supabase
+        .from("hype_history")
+        .select("movie_id, hype, resolved_rating")
+        .eq("user_id", userId)
+        .order("id")
+        .range(from, to),
+    ),
+    allRows<UserMovieStatusRow>((from, to) =>
+      supabase
+        .from("user_movie_status")
+        .select("movie_id, watched, rating")
+        .eq("user_id", userId)
+        .order("movie_id")
+        .range(from, to),
+    ),
     supabase
       .from("user_movie_status")
       .select("movie_id, watched_at, rating, movies(title, year, poster_path, media_type)")
@@ -62,8 +71,6 @@ export default async function StatsPage() {
       .limit(12),
   ]);
 
-  const history = (rawHistory ?? []) as HypeHistoryRow[];
-  const statuses = (rawStatuses ?? []) as UserMovieStatusRow[];
   const recent = (rawRecent ?? []) as unknown as RecentWatchedRow[];
 
   const watchedStatuses = statuses.filter((s) => s.watched);
