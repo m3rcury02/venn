@@ -1,7 +1,12 @@
 // After Credits is Venn's sister app: one public chat room per film, for
-// people who watched it alone. Venn only links to it, because SPEC §10 keeps
-// comments out of Venn. See docs/DECISIONS.md, "Talk about it".
-const AFTER_CREDITS_ORIGIN = "https://aftercreditschat.pages.dev";
+// people who watched it alone. Venn links to it, because SPEC §10 keeps
+// comments out of Venn, and shares ratings with it once a user connects the
+// two. See docs/DECISIONS.md, "Talk about it" and "One rating, two apps".
+//
+// The variable is for running both apps locally. This is also the only
+// address a connection code is ever sent to, so it's never read from a request.
+export const AFTER_CREDITS_ORIGIN =
+  process.env.AFTER_CREDITS_ORIGIN || "https://aftercreditschat.pages.dev";
 
 // The link carries TMDB's film number and nothing else. Titles would clash
 // (two films called "Leo" came out in 2023), and anything about the user

@@ -130,6 +130,7 @@ ingest_inbox          id PK, user_id, raw_text, source (android_share|ios_shortc
                       status (pending|resolved|rejected), candidate_movie_ids,
                       resolved_movie_id, created_at
 ingest_tokens         id PK, user_id, token_hash, label, last_used_at, revoked_at
+after_credits_links   id PK, user_id, token_hash, code_hash, code_challenge, code_expires_at, last_used_at
 
 -- Movie nights
 movie_nights          id PK, group_id, mode (home|theatre), held_at,
@@ -295,7 +296,7 @@ Generated from scoring components, no LLM:
 4. **Group List** — who added what
 5. **Inbox** — pending shares, candidate picker
 6. **Movie Night** — mode (home/theatre) → who's present (checklist or join link) → Top 3 with reasons → pick → logs night, prompts confirmations
-7. **Movie Detail** — poster, overview, runtime, where to watch, global hype/love percentages, vote control (rating if watched, hype if not), a link to the film's After Credits room once it's watched
+7. **Movie Detail** — poster, overview, runtime, where to watch, global hype/love percentages, vote control (rating if watched, hype if not), a link to the film's After Credits room once it's watched. Once the user connects the two apps, they share one rating
 8. **Profile** — public username, public lists, follow button
 9. **Discover** — search users, browse public lists and groups
 10. **Stats** — watch history, hype-vs-reality

@@ -6057,10 +6057,8 @@ public chat room per film, for people who watched it alone. The film page now sh
 - **Films only.** After Credits doesn't cover shows, so `tv-<n>` gives no link.
 - No migration, no environment variable, no new dependency.
 
-Left out on purpose: saving a rating from After Credits into Venn. It needs
-the person to opt in, and it needs sign-in to return to the page they came
-from. Today `lib/supabase/proxy.ts` sends a signed-out visitor to `/login`,
-and both auth routes then send them to `/`.
+Left out at first: saving a rating from After Credits into Venn. That came
+next, below.
 
 ### Verification
 
@@ -6073,3 +6071,69 @@ and both auth routes then send them to `/`.
   room and `/film/27205` opens *Inception*.
 - **Not verified here:** the whole film page signed in, and the link appearing
   when the watched toggle is tapped, which need a local Supabase stack.
+
+## One rating, two apps: connecting After Credits
+
+Both apps ask the same question, "hated it, liked it or loved it?", and
+someone who used both answered it twice. In Settings, or from After Credits, a
+user can now connect them. After that Venn holds the one rating, and After
+Credits reads and writes it here.
+
+- **Connected by the user, never matched for them.** Both apps can sign in with
+  Google, so their IDs could have been compared behind the scenes. We don't:
+  After Credits is where people talk to strangers under a nickname, and nobody
+  should find out afterwards that it knew who they were here. It costs one tap
+  on an Allow page.
+- **Not one shared database.** It wouldn't answer the question of whose account
+  is whose, and it would put Venn's emails, groups and lists one bug away from
+  a public chat app that takes anonymous visitors.
+- **The narrowest API that works.** `app/api/after-credits/route.ts` can read
+  one film's rating, set one film's rating, and end the connection. It can't
+  list what someone has rated, and it never returns anything about them.
+- **OAuth's code flow with PKCE, by hand.** Supabase can act as an OAuth
+  server, but its tokens are full user sessions, which can read whatever RLS
+  lets the user read. That is far more than one rating. With one client, at one
+  fixed address, the flow is two small functions: `after_credits_start` and
+  `after_credits_redeem`. The code goes back after a `#`, works once, lasts ten
+  minutes, and is useless without the secret only the starting browser has.
+- **The token never reaches a browser.** After Credits keeps it on its server.
+  Here it's stored as an HMAC keyed on `INGEST_TOKEN_PEPPER`, like ingest
+  tokens, so changing that variable also ends every connection.
+- **A rating from there marks the film watched** and clears its hype, as rating
+  it here does. The first time someone connects, their older ratings only fill
+  gaps (`p_only_if_unrated`): neither app can tell which of two old answers is
+  newer, so Venn's stays.
+- **service_role still can't write to `user_movie_status`.** Writes go through
+  `after_credits_rate`, which takes only a rating.
+- **A budget per person, not per network.** Every call comes from After Credits'
+  servers, so `after_credits_check` counts 120 a minute per user, and films new
+  to Venn also draw on the same `catalog` budget as the user's own taps.
+- **Sign-in returns to the page someone came for.** The connect page is the
+  first one people reach from outside while signed out, and Google, the emailed
+  link and onboarding all end at `/`. `lib/return-to.ts` keeps the path in a
+  cookie for 30 minutes, only ever for paths under `/connect/`, and `/` hands
+  them back. Onboarding reads it directly, because a redirect chained off a
+  server action's redirect leaves the wrong address in the address bar. An
+  emailed link opened in a different browser has no cookie and lands on `/`.
+
+What it doesn't do: clearing a rating here doesn't clear it in After Credits,
+where a rating is the way into a room.
+
+`AFTER_CREDITS_ORIGIN` is a new optional variable, only for running both apps
+locally. Production needs no new variable, but the migration has to be applied
+before this is deployed, because Settings reads the new table.
+
+### Verification
+
+- `supabase/tests/rls.test.sql`: 327 pass, 33 of them new. They cover who may
+  start, swap and end a connection, that codes expire and work once, that the
+  hashes can't be read, and what a rating changes.
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`, `smoke:ingest`, `smoke:imports`:
+  clean.
+- Both apps run side by side against the local stack, driven in Chromium at
+  390px: a new user starting in After Credits, sent through email sign-in and
+  all of onboarding, landing on the Allow page, and going back connected. Then
+  ratings and changes in both directions, "Not now", disconnecting from each
+  side, reconnecting, and an answer the browser never asked for.
+- TMDB was stubbed for that run. **Not verified here:** returning from Google
+  sign-in, which ends at `/` the same way the emailed link does.

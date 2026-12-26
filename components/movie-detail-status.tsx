@@ -120,7 +120,8 @@ export function MovieDetailStatus({
               </a>
               <p className="t-body mt-2 text-[12px] text-fg-dim">
                 Opens After Credits, a public chat about this film. It
-                doesn&rsquo;t get your Venn name or rating.
+                doesn&rsquo;t get your Venn name, and only knows your rating
+                if you&rsquo;ve connected the two in Settings.
               </p>
             </div>
           ) : null}

@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ANALYTICS_COOKIE } from "../analytics/cookie";
+import { RETURN_COOKIE, RETURN_PREFIX, returnPath } from "../return-to";
 import { getClaims } from "./claims";
 
 // /api/ingest is listed one path at a time, never as "/api": it authenticates
@@ -8,6 +9,8 @@ import { getClaims } from "./claims";
 // below catches it. That failure is quiet and confusing -- a 307 preserves the
 // POST method, so an iOS Shortcut would receive the /login page instead of JSON
 // and report success.
+//
+// /api/after-credits is the same: After Credits' servers call it with a token.
 //
 // /share (phase 6) needs the same exemption for the same reason: it answers
 // its own auth with a 303, which a browser correctly turns into a GET, and a
@@ -56,10 +59,24 @@ import { getClaims } from "./claims";
 // the comment in updateSession.
 const ONBOARDED_COOKIE_VALUE = "2";
 
+function rememberReturn(request: NextRequest, response: NextResponse) {
+  const { pathname, search } = request.nextUrl;
+  if (!pathname.startsWith(RETURN_PREFIX)) return response;
+  response.cookies.set(RETURN_COOKIE, pathname + search, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: request.nextUrl.protocol === "https:",
+    path: "/",
+    maxAge: 30 * 60,
+  });
+  return response;
+}
+
 const PUBLIC_PATHS = [
   "/login",
   "/auth",
   "/api/ingest",
+  "/api/after-credits",
   "/api/cron/digest",
   "/api/cron/refresh-catalog",
   "/api/errors",
@@ -131,7 +148,8 @@ export async function updateSession(request: NextRequest) {
   if (!data?.claims && !isPublic && !isLanding) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    return NextResponse.redirect(url);
+    if (request.nextUrl.pathname.startsWith(RETURN_PREFIX)) url.search = "";
+    return rememberReturn(request, NextResponse.redirect(url));
   }
 
   if (data?.claims && !isPublic) {
@@ -163,7 +181,7 @@ export async function updateSession(request: NextRequest) {
         const url = request.nextUrl.clone();
         url.pathname = "/onboarding";
         url.search = "";
-        return NextResponse.redirect(url);
+        return rememberReturn(request, NextResponse.redirect(url));
       }
 
       if (onboarded && isOnboarding) {
@@ -192,6 +210,23 @@ export async function updateSession(request: NextRequest) {
       url.pathname = "/";
       url.search = "";
       return NextResponse.redirect(url);
+    }
+
+    // Signed in, onboarded, and either on the way back to the page they came
+    // for or already there.
+    // A prefetch would spend the cookie on a page nobody is looking at.
+    const back =
+      isLanding && !request.headers.has("next-router-prefetch")
+        ? returnPath(request.cookies.get(RETURN_COOKIE)?.value)
+        : null;
+    if (back) {
+      const response = NextResponse.redirect(new URL(back, request.nextUrl.origin));
+      supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+      response.cookies.delete(RETURN_COOKIE);
+      return response;
+    }
+    if (request.cookies.has(RETURN_COOKIE) && request.nextUrl.pathname.startsWith(RETURN_PREFIX)) {
+      supabaseResponse.cookies.delete(RETURN_COOKIE);
     }
   }
 
