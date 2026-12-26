@@ -15,7 +15,8 @@ import { VisibilityForm } from "@/components/visibility-form";
 import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { Screen } from "@/components/ui/screen";
-import { disconnectAfterCredits, type ListVisibility } from "@/app/settings/actions";
+import type { ListVisibility } from "@/app/settings/actions";
+import { AfterCreditsPanel } from "@/components/after-credits-panel";
 import { AFTER_CREDITS_ORIGIN } from "@/lib/after-credits";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
@@ -176,27 +177,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </Link>
       </section>
 
-      <section className="flex flex-col items-start gap-4">
-        <div className="flex flex-col gap-2">
-          <h2 className="t-label text-fg-faint">After Credits</h2>
-          <p className="t-body max-w-md text-[15px] text-fg-dim">
-            {afterCredits?.length
-              ? "Connected. A film you rate in one app is rated in the other. Disconnecting keeps the ratings you’ve already given."
-              : "A chat room for every film, for when you’ve watched one alone. Connect it, and a film you rate in one app is rated in the other."}
-          </p>
-        </div>
-        {afterCredits?.length ? (
-          <form action={disconnectAfterCredits}>
-            <button type="submit" className={buttonClass("ghost")}>
-              Disconnect After Credits
-            </button>
-          </form>
-        ) : (
-          <a href={`${AFTER_CREDITS_ORIGIN}/connect-venn`} className={buttonClass("ghost")}>
-            Connect After Credits
-          </a>
-        )}
-      </section>
+      <AfterCreditsPanel
+        initialConnected={Boolean(afterCredits?.length)}
+        connectUrl={`${AFTER_CREDITS_ORIGIN}/connect-venn`}
+      />
 
       <section className="flex flex-col items-start gap-4">
         <div className="flex flex-col gap-2">

@@ -6116,6 +6116,11 @@ Credits reads and writes it here.
   server action's redirect leaves the wrong address in the address bar. An
   emailed link opened in a different browser has no cookie and lands on `/`.
 
+- **Settings shows the answer, not a refreshed page.** A plain form whose action
+  revalidated `/settings` ended the connection every time, but 4 times in 21
+  the page kept saying "Connected". `AfterCreditsPanel` goes by what the action
+  returns, and says so when it fails.
+
 What it doesn't do: clearing a rating here doesn't clear it in After Credits,
 where a rating is the way into a room.
 
