@@ -6156,7 +6156,7 @@ imported a library in production yet, so there was no data to repair.
 
 - **Settling a leftover title always failed.** `apply_import_match` and
   `dismiss_import_row` assigned a text `case` to an enum column, which only
-  fails when it runs. `20261226070000_fix_import_review.sql` casts it, and CI
+  fails when it runs. `20261226070157_fix_import_review.sql` casts it, and CI
   now runs `supabase db lint`, which reports exactly this.
 - **An imported title without a rating no longer erases the one given here.**
   "Watched, not rated" elsewhere says nothing about what someone answered in
@@ -6190,6 +6190,10 @@ upgrade was chosen over working around it screen by screen, because every
 action in the app goes through the same code. #99028 also reports the symptom on
 16.3 and an early 16.4 build, on pages that call `router.refresh()`; it did not
 show here in 27 imports, which do.
+
+The migration was applied to `vfkkpflenfpfrrygxmto` on 2026-12-26 and the file
+renamed to the stamped version. Each function's source was compared with
+production's by hash, and they match.
 
 `leading-[0.95]` is on the imports title only. `.t-display` stays at its
 intentional 0.82, which Explore's card height is worked out from.
