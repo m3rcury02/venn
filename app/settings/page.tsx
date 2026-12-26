@@ -16,6 +16,8 @@ import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { Screen } from "@/components/ui/screen";
 import type { ListVisibility } from "@/app/settings/actions";
+import { AfterCreditsPanel } from "@/components/after-credits-panel";
+import { AFTER_CREDITS_ORIGIN } from "@/lib/after-credits";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
 
@@ -54,8 +56,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const { data } = await getClaims(supabase);
   if (!data?.claims) redirect("/login");
 
-  const [{ data: profile }, { data: defaultList }, { data: tokens }, { data: rawBlocks }] =
-    await Promise.all([
+  const [
+    { data: profile },
+    { data: defaultList },
+    { data: tokens },
+    { data: rawBlocks },
+    { data: afterCredits },
+  ] = await Promise.all([
       supabase
         .from("profiles")
         .select("display_name")
@@ -75,6 +82,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         .from("blocks")
         .select("blocked_id, profiles!blocks_blocked_id_fkey(username, display_name)")
         .order("created_at", { ascending: false }),
+      // code_expires_at is only set while a connection is still being made.
+      supabase.from("after_credits_links").select("id").is("code_expires_at", null).limit(1),
     ]);
 
   const currentVisibility = (defaultList?.visibility as ListVisibility) ?? "public";
@@ -167,6 +176,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           Import a library
         </Link>
       </section>
+
+      <AfterCreditsPanel
+        initialConnected={Boolean(afterCredits?.length)}
+        connectUrl={`${AFTER_CREDITS_ORIGIN}/connect-venn`}
+      />
 
       <section className="flex flex-col items-start gap-4">
         <div className="flex flex-col gap-2">

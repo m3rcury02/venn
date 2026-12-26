@@ -167,6 +167,11 @@ async function persistMovie(db: Db, movie: Movie, tags: Tag[]): Promise<string> 
   return movieId;
 }
 
+/** The internal id for a film Venn already has, without ever fetching one. */
+export async function findCachedMovie(externalId: string): Promise<string | null> {
+  return lookup(createServiceClient(), PROVIDER_NAME, externalId);
+}
+
 async function lookup(
   db: Db,
   providerName: string,

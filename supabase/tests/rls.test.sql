@@ -19,7 +19,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(294);
+select plan(327);
 
 -- ------------------------------------------------------------- fixtures
 -- Run as postgres (bypasses RLS). Inserting into auth.users fires
@@ -2986,7 +2986,7 @@ select throws_ok(
 
 reset role;
 
--- ------------------------------ leaving a lobby (20261027120000_leave_movie_night.sql)
+-- ------------------------------ leaving a lobby (20261226062301_leave_movie_night.sql)
 -- Joining a lobby is consent in a public group; leaving has to withdraw it.
 -- Reuses the public group above: C owns it, A is a member, D is not.
 
@@ -3102,6 +3102,169 @@ select throws_ok(
   'anon cannot call leave_movie_night'
 );
 
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- After Credits connection (20261226062357): the handshake, what a token can
+-- do, and what it can't. P and Q are strangers.
+
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+  ('ac000000-0000-0000-0000-00000000000a', 'p@test.dev', '{}'::jsonb, '{}'::jsonb),
+  ('ac000000-0000-0000-0000-00000000000b', 'q@test.dev', '{}'::jsonb, '{}'::jsonb);
+
+create temp table _ac (challenge text, wrong text);
+insert into _ac values (repeat('a', 43), repeat('b', 43));
+grant select on _ac to anon, authenticated, service_role;
+
+set local role anon;
+select throws_ok(
+  $$select public.after_credits_start('code-0', (select challenge from _ac))$$,
+  '42501', null, 'anon cannot start a connection');
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"ac000000-0000-0000-0000-00000000000a","role":"authenticated"}';
+
+select throws_ok(
+  $$select public.after_credits_start('code-0', 'short')$$,
+  '22023', null, 'a challenge that isn''t a SHA-256 is refused');
+select lives_ok(
+  $$select public.after_credits_start('code-1', (select challenge from _ac))$$,
+  'P starts a connection');
+select lives_ok(
+  $$select public.after_credits_start('code-2', (select challenge from _ac))$$,
+  'P starts again');
+select is(
+  (select count(*)::int from after_credits_links), 1,
+  'starting again replaces the unfinished connection');
+select throws_ok(
+  $$select token_hash, code_hash from after_credits_links$$,
+  '42501', null, 'the owner''s browser cannot read the hashes');
+select throws_ok(
+  $$insert into after_credits_links (user_id, token_hash)
+    values ('ac000000-0000-0000-0000-00000000000a', 'forged')$$,
+  '42501', null, 'nobody can write themselves a finished connection');
+select throws_ok(
+  $$select public.after_credits_redeem('code-2', (select challenge from _ac), 'tok')$$,
+  '42501', null, 'a user cannot swap a code');
+select throws_ok(
+  $$select * from public.after_credits_check('tok')$$,
+  '42501', null, 'a user cannot look up a token');
+select throws_ok(
+  $$select public.after_credits_rate('ac000000-0000-0000-0000-00000000000b',
+      '33333333-3333-3333-3333-333333333333', 'hate')$$,
+  '42501', null, 'a user cannot rate as someone else');
+
+set local request.jwt.claims = '{"sub":"ac000000-0000-0000-0000-00000000000b","role":"authenticated"}';
+select is(
+  (select count(*)::int from after_credits_links), 0, 'Q cannot see P''s connection');
+with gone as (delete from after_credits_links returning 1)
+select is((select count(*)::int from gone), 0, 'Q cannot end P''s connection');
+reset role;
+
+set local role service_role;
+select is(public.after_credits_redeem('code-1', (select challenge from _ac), 'tok-p'), false,
+  'a replaced code is worthless');
+select is(public.after_credits_redeem('code-2', (select wrong from _ac), 'tok-p'), false,
+  'a code without the right secret is refused');
+select is(public.after_credits_redeem('code-2', (select challenge from _ac), 'tok-p'), false,
+  'and trying it used it up');
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"ac000000-0000-0000-0000-00000000000a","role":"authenticated"}';
+select public.after_credits_start('code-3', (select challenge from _ac));
+reset role;
+update after_credits_links set code_expires_at = now() - interval '1 second' where code_hash = 'code-3';
+set local role service_role;
+select is(public.after_credits_redeem('code-3', (select challenge from _ac), 'tok-p'), false,
+  'a code expires');
+reset role;
+
+set local role authenticated;
+select public.after_credits_start('code-4', (select challenge from _ac));
+reset role;
+set local role service_role;
+select is(public.after_credits_redeem('code-4', (select challenge from _ac), 'tok-p'), true,
+  'the right code and secret connect');
+select is(public.after_credits_redeem('code-4', (select challenge from _ac), 'tok-again'), false,
+  'a code works once');
+select results_eq(
+  $$select user_id, allowed from public.after_credits_check('tok-p')$$,
+  $$values ('ac000000-0000-0000-0000-00000000000a'::uuid, true)$$,
+  'the token is P''s');
+select is_empty(
+  $$select * from public.after_credits_check('tok-unknown')$$, 'an unknown token is nobody''s');
+select throws_ok(
+  $$insert into user_movie_status (user_id, movie_id, watched, rating)
+    values ('ac000000-0000-0000-0000-00000000000a', '33333333-3333-3333-3333-333333333333', true, 'love')$$,
+  '42501', null, 'the server still cannot write ratings except through the function');
+reset role;
+
+-- P was looking forward to the first film, and had already rated the second.
+insert into user_movie_status (user_id, movie_id, watched, hype) values
+  ('ac000000-0000-0000-0000-00000000000a', '33333333-3333-3333-3333-333333333333', false, 'superhyped');
+insert into user_movie_status (user_id, movie_id, watched, rating, watched_at) values
+  ('ac000000-0000-0000-0000-00000000000a', '55555555-5555-5555-5555-555555555555', true, 'like', '2025-01-01');
+
+set local role service_role;
+select is(
+  public.after_credits_rate('ac000000-0000-0000-0000-00000000000a', '33333333-3333-3333-3333-333333333333', 'love', true),
+  'love'::movie_rating, 'a rating given before connecting fills a gap');
+select is(
+  public.after_credits_rate('ac000000-0000-0000-0000-00000000000a', '55555555-5555-5555-5555-555555555555', 'hate', true),
+  'like'::movie_rating, 'but never replaces one already in Venn');
+reset role;
+select results_eq(
+  $$select watched, rating, hype, watched_at is not null from user_movie_status
+    where user_id = 'ac000000-0000-0000-0000-00000000000a' and movie_id = '33333333-3333-3333-3333-333333333333'$$,
+  $$values (true, 'love'::movie_rating, null::movie_hype, true)$$,
+  'rating marks the film watched and clears the hype');
+select results_eq(
+  $$select hype, resolved_rating from hype_history
+    where user_id = 'ac000000-0000-0000-0000-00000000000a' and movie_id = '33333333-3333-3333-3333-333333333333'$$,
+  $$values ('superhyped'::movie_hype, 'love'::movie_rating)$$,
+  'and the prediction is kept, with how it turned out');
+
+set local role service_role;
+select is(
+  public.after_credits_rate('ac000000-0000-0000-0000-00000000000a', '55555555-5555-5555-5555-555555555555', 'hate'),
+  'hate'::movie_rating, 'a new rating replaces the old one');
+reset role;
+select is(
+  (select watched_at from user_movie_status
+   where user_id = 'ac000000-0000-0000-0000-00000000000a' and movie_id = '55555555-5555-5555-5555-555555555555'),
+  '2025-01-01'::timestamptz, 'without moving the day it was watched');
+select is(
+  (select count(*)::int from user_movie_status where user_id = 'ac000000-0000-0000-0000-00000000000b'),
+  0, 'and touches nobody else');
+
+insert into tags (id, tag_type, tag_value) values (990001, 'genre', 'After Credits test');
+insert into movie_tags (movie_id, tag_id) values ('66666666-6666-6666-6666-666666666666', 990001);
+set local role service_role;
+select public.after_credits_rate('ac000000-0000-0000-0000-00000000000a', '66666666-6666-6666-6666-666666666666', 'love');
+reset role;
+select is(
+  (select weight > 0 from user_tag_weights
+   where user_id = 'ac000000-0000-0000-0000-00000000000a' and tag_id = 990001),
+  true, 'and the picker''s idea of their taste follows');
+
+update rate_limit_hits set hits = 120
+where user_id = 'ac000000-0000-0000-0000-00000000000a' and bucket = 'after_credits';
+set local role service_role;
+select is((select allowed from public.after_credits_check('tok-p')), false,
+  'a token has a budget');
+select is((select allowed from public.after_credits_check('tok-p', true)), true,
+  'films Venn doesn''t have yet are counted separately');
+reset role;
+
+set local role authenticated;
+with gone as (delete from after_credits_links returning 1)
+select is((select count(*)::int from gone), 1, 'P ends the connection');
+reset role;
+set local role service_role;
+select is_empty(
+  $$select * from public.after_credits_check('tok-p')$$, 'and the token stops working at once');
 reset role;
 
 select * from finish();

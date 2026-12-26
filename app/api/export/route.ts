@@ -31,6 +31,7 @@ export async function GET() {
     { data: movieNights },
     { data: notificationPrefs },
     { data: hypeHistory },
+    { data: afterCredits },
   ] = await Promise.all([
     supabase
       .from("profiles")
@@ -67,6 +68,10 @@ export async function GET() {
       .from("hype_history")
       .select("movie_id, hype, recorded_at, resolved_rating")
       .eq("user_id", userId),
+    supabase
+      .from("after_credits_links")
+      .select("created_at, last_used_at")
+      .is("code_expires_at", null),
   ]);
 
   const payload = {
@@ -84,6 +89,7 @@ export async function GET() {
     movie_nights: movieNights ?? [],
     notification_prefs: notificationPrefs ?? [],
     hype_history: hypeHistory ?? [],
+    after_credits_connections: afterCredits ?? [],
   };
 
   return new NextResponse(JSON.stringify(payload, null, 2), {

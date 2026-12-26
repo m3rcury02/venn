@@ -5757,7 +5757,7 @@ Checked afterwards:
 
 ## Launch pass: liquid glass, a front door, and leaving a lobby
 
-Migration: `supabase/migrations/20261027120000_leave_movie_night.sql`.
+Migration: `supabase/migrations/20261226062301_leave_movie_night.sql`.
 Requested as "release it and market it to the public: make it look stable,
 use liquid glass and animations, finish the whole app". Before building
 anything, an audit of what a stranger arriving from a shared link would
@@ -6015,11 +6015,11 @@ one in, that lobby no longer exists.
 
 ### How this reaches production
 
-1. Apply `20261027120000_leave_movie_night.sql` to `vfkkpflenfpfrrygxmto`,
-   then rename the file to the version `apply_migration` stamps, as every
-   earlier migration was. Until it's applied, the "Leave" button answers
-   with an error and the migration-drift check on `main` fails; nothing
-   else depends on it.
+1. Done on 2026-12-26: `leave_movie_night` is applied to
+   `vfkkpflenfpfrrygxmto`, and the file renamed from `20261027120000` to the
+   `20261226062301` that `apply_migration` stamped. The code went live before
+   it did, so until that day the "Leave" button answered with an error and the
+   migration-drift check on `main` failed.
 2. Deploy. Optionally set `NEXT_PUBLIC_SITE_URL` once there is a custom
    domain; until then share cards point at `venn-roan.vercel.app`.
 
@@ -6034,3 +6034,113 @@ one in, that lobby no longer exists.
 - The "To do by hand" list in the previous entry (Turnstile, the Supabase
   captcha switch, a PostHog alert) should be finished before strangers
   arrive in numbers.
+
+---
+
+## Talk about it: linking to After Credits
+
+After Credits (aftercreditschat.pages.dev) is a separate app: one
+public chat room per film, for people who watched it alone. The film page now shows
+"Talk about it" once a film is marked watched.
+
+- **A link, not a chat.** SPEC §10 rules out comments and DMs, and that
+  stands. After Credits works without an account, and its optional sign-in
+  asks Google for an ID only. Venn knows people's email addresses, so joining
+  the two would tie an email to what someone told strangers.
+- **Nothing about the user is sent.** The URL is `/film/{TMDB number}`, and
+  `rel="noreferrer"` keeps the Venn page address out of the request.
+- **By number, not title.** Two films called "Leo" came out in 2023.
+  `afterCreditsUrl` in `lib/after-credits.ts` reads the number from the
+  provider id (`movie-<n>`), which the page already loads. No new query.
+- **Watched only,** because the rooms are full of spoilers. The link appears
+  and disappears with the watched toggle.
+- **Films only.** After Credits doesn't cover shows, so `tv-<n>` gives no link.
+- No migration, no environment variable, no new dependency.
+
+Left out at first: saving a rating from After Credits into Venn. That came
+next, below.
+
+### Verification
+
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`, `smoke:ingest`,
+  `smoke:imports`: clean.
+- `MovieDetailStatus` rendered in Chromium at 390px on a throwaway page: the
+  link shows for a watched film, and not for an unwatched film, a watched
+  show, or a film with no TMDB number.
+- On the live After Credits site, `/film/1318314` opens the *Irandu Vaanam*
+  room and `/film/27205` opens *Inception*.
+- **Not verified here:** the whole film page signed in, and the link appearing
+  when the watched toggle is tapped, which need a local Supabase stack.
+
+## One rating, two apps: connecting After Credits
+
+Both apps ask the same question, "hated it, liked it or loved it?", and
+someone who used both answered it twice. In Settings, or from After Credits, a
+user can now connect them. After that Venn holds the one rating, and After
+Credits reads and writes it here.
+
+- **Connected by the user, never matched for them.** Both apps can sign in with
+  Google, so their IDs could have been compared behind the scenes. We don't:
+  After Credits is where people talk to strangers under a nickname, and nobody
+  should find out afterwards that it knew who they were here. It costs one tap
+  on an Allow page.
+- **Not one shared database.** It wouldn't answer the question of whose account
+  is whose, and it would put Venn's emails, groups and lists one bug away from
+  a public chat app that takes anonymous visitors.
+- **The narrowest API that works.** `app/api/after-credits/route.ts` can read
+  one film's rating, set one film's rating, and end the connection. It can't
+  list what someone has rated, and it never returns anything about them.
+- **OAuth's code flow with PKCE, by hand.** Supabase can act as an OAuth
+  server, but its tokens are full user sessions, which can read whatever RLS
+  lets the user read. That is far more than one rating. With one client, at one
+  fixed address, the flow is two small functions: `after_credits_start` and
+  `after_credits_redeem`. The code goes back after a `#`, works once, lasts ten
+  minutes, and is useless without the secret only the starting browser has.
+- **The token never reaches a browser.** After Credits keeps it on its server.
+  Here it's stored as an HMAC keyed on `INGEST_TOKEN_PEPPER`, like ingest
+  tokens, so changing that variable also ends every connection.
+- **A rating from there marks the film watched** and clears its hype, as rating
+  it here does. The first time someone connects, their older ratings only fill
+  gaps (`p_only_if_unrated`): neither app can tell which of two old answers is
+  newer, so Venn's stays.
+- **service_role still can't write to `user_movie_status`.** Writes go through
+  `after_credits_rate`, which takes only a rating.
+- **A budget per person, not per network.** Every call comes from After Credits'
+  servers, so `after_credits_check` counts 120 a minute per user, and films new
+  to Venn also draw on the same `catalog` budget as the user's own taps.
+- **Sign-in returns to the page someone came for.** The connect page is the
+  first one people reach from outside while signed out, and Google, the emailed
+  link and onboarding all end at `/`. `lib/return-to.ts` keeps the path in a
+  cookie for 30 minutes, only ever for paths under `/connect/`, and `/` hands
+  them back. Onboarding reads it directly, because a redirect chained off a
+  server action's redirect leaves the wrong address in the address bar. An
+  emailed link opened in a different browser has no cookie and lands on `/`.
+- **Settings shows the answer, not a refreshed page.** A plain form whose action
+  revalidated `/settings` ended the connection every time, but 4 times in 21
+  the page kept saying "Connected". `AfterCreditsPanel` goes by what the action
+  returns, and says so when it fails.
+
+What it doesn't do: clearing a rating here doesn't clear it in After Credits,
+where a rating is the way into a room.
+
+`AFTER_CREDITS_ORIGIN` is a new optional variable, only for running both apps
+locally. Production needs no new variable, but the migration has to be applied
+before this is deployed, because Settings reads the new table. It was applied
+to `vfkkpflenfpfrrygxmto` on 2026-12-26 and the file renamed to the stamped
+`20261226062357`. Each function's source was compared with production's by
+hash, and they match.
+
+### Verification
+
+- `supabase/tests/rls.test.sql`: 327 pass, 33 of them new. They cover who may
+  start, swap and end a connection, that codes expire and work once, that the
+  hashes can't be read, and what a rating changes.
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`, `smoke:ingest`, `smoke:imports`:
+  clean.
+- Both apps run side by side against the local stack, driven in Chromium at
+  390px: a new user starting in After Credits, sent through email sign-in and
+  all of onboarding, landing on the Allow page, and going back connected. Then
+  ratings and changes in both directions, "Not now", disconnecting from each
+  side, reconnecting, and an answer the browser never asked for.
+- TMDB was stubbed for that run. **Not verified here:** returning from Google
+  sign-in, which ends at `/` the same way the emailed link does.

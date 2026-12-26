@@ -104,6 +104,24 @@ export async function revokeIngestToken(
   return {};
 }
 
+// Deletes rather than revokes, unlike an ingest token: After Credits' next
+// call finds nothing and forgets the connection on its side. Ratings already
+// given stay in both apps.
+export async function disconnectAfterCredits(): Promise<{ ok: boolean }> {
+  const supabase = await createClient();
+  const { data: claims } = await getClaims(supabase);
+  const userId = claims?.claims?.sub;
+  if (typeof userId !== "string") return { ok: false };
+
+  const { error } = await supabase.from("after_credits_links").delete().eq("user_id", userId);
+  if (error) {
+    console.error("[venn] after credits disconnect failed", error.message);
+    return { ok: false };
+  }
+  revalidatePath("/settings");
+  return { ok: true };
+}
+
 export type ListVisibility = "public" | "followers" | "private";
 
 export async function setListVisibility(

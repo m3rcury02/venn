@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Hype, Rating } from "@/app/status/actions";
 import { deleteAccount } from "@/app/settings/actions";
@@ -9,6 +10,7 @@ import { cacheMovieForUser } from "@/lib/movies/cache";
 import { isUsernameBlocked } from "@/lib/moderation/blocklist";
 import { PROVIDER_NAME, provider } from "@/lib/providers";
 import { assertRateLimit, RateLimitedError } from "@/lib/rate-limit";
+import { RETURN_COOKIE, returnPath } from "@/lib/return-to";
 import { getClaims } from "@/lib/supabase/claims";
 import { createClient } from "@/lib/supabase/server";
 
@@ -42,6 +44,17 @@ async function authenticatedUserId() {
   return typeof userId === "string" ? userId : null;
 }
 
+// Where the last step ends: home, or the page that brought them to Venn (see
+// lib/return-to.ts). The proxy would hand them back from "/" anyway, but a
+// redirect chained off a server action's redirect leaves the wrong address in
+// the address bar.
+async function landingPath(): Promise<string> {
+  const jar = await cookies();
+  const back = returnPath(jar.get(RETURN_COOKIE)?.value);
+  if (back) jar.delete(RETURN_COOKIE);
+  return back ?? "/";
+}
+
 // The 18+ step (public-launch hardening). India's DPDP Act treats everyone
 // under 18 as a child whose data needs verifiable parental consent, which Venn
 // doesn't collect, so Venn is 18+. confirm_age() is the only writer of
@@ -67,7 +80,7 @@ export async function confirmAge(): Promise<{ error?: string }> {
 
   if (profile?.onboarded_at) {
     revalidatePath("/", "layout");
-    redirect("/");
+    redirect(await landingPath());
   }
   revalidatePath("/onboarding");
   redirect("/onboarding");
@@ -304,5 +317,5 @@ export async function completeOnboarding(): Promise<{ error?: string }> {
   }
 
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect(await landingPath());
 }
